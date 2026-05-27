@@ -1,0 +1,1243 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Dotfield</title>
+  <meta name="description" content="Dotfield — a browser-based dot pattern generator with gradients, randomization, and animation. Export as SVG or PNG.">
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --border: #e0e0e0;
+      --text: #111;
+      --muted: #666;
+      --bg: #f0f0f0;
+      --panel: #fff;
+      --accent: #111;
+      --radius: 7px;
+    }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      height: 100vh;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    header { padding: 13px 20px; background: var(--panel); border-bottom: 1px solid var(--border); flex-shrink: 0; display: flex; align-items: center; justify-content: space-between; }
+    header h1 { font-size: 13px; font-weight: 600; letter-spacing: -0.01em; }
+    header a { font-size: 11px; color: var(--muted); text-decoration: none; }
+    header a:hover { color: var(--text); }
+
+    .app { display: flex; flex: 1; min-height: 0; }
+
+    /* ── Preview ── */
+    .preview-area {
+      flex: 1;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 28px;
+      overflow: auto;
+    }
+
+    .preview-col {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .anim-bar {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .play-btn {
+      background: var(--panel);
+      border: 1.5px solid var(--border);
+      border-radius: var(--radius);
+      padding: 6px 14px;
+      font-size: 12px;
+      font-weight: 500;
+      font-family: inherit;
+      cursor: pointer;
+      transition: border-color 0.1s;
+    }
+
+    .play-btn:hover { border-color: #bbb; }
+
+    .preview-frame {
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      overflow: hidden;
+      box-shadow: 0 1px 3px rgba(0,0,0,0.07), 0 6px 20px rgba(0,0,0,0.05);
+      position: relative;
+    }
+
+    #preview, #preview-canvas { display: block; }
+
+    /* ── Panel ── */
+    .panel {
+      width: 268px;
+      flex-shrink: 0;
+      background: var(--panel);
+      border-left: 1px solid var(--border);
+      overflow-y: auto;
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .section {
+      padding: 14px 0;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .section:last-child { border-bottom: none; }
+    .section:first-child { padding-top: 0; }
+
+    .section-head { display: flex; align-items: center; justify-content: space-between; }
+
+    .section-label {
+      font-size: 10px;
+      font-weight: 600;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      color: var(--muted);
+    }
+
+    /* Toggle */
+    .toggle-label { display: flex; align-items: center; cursor: pointer; }
+    .toggle-input { display: none; }
+
+    .toggle-track {
+      width: 28px; height: 16px;
+      background: #ddd;
+      border-radius: 8px;
+      position: relative;
+      transition: background 0.15s;
+    }
+
+    .toggle-track::after {
+      content: '';
+      position: absolute;
+      width: 10px; height: 10px;
+      border-radius: 50%;
+      background: white;
+      top: 3px; left: 3px;
+      transition: transform 0.15s;
+      box-shadow: 0 1px 2px rgba(0,0,0,0.2);
+    }
+
+    .toggle-input:checked + .toggle-track { background: var(--accent); }
+    .toggle-input:checked + .toggle-track::after { transform: translateX(12px); }
+
+    .section-body { display: flex; flex-direction: column; gap: 10px; transition: opacity 0.15s; }
+    .section-body.off { opacity: 0.35; pointer-events: none; }
+
+    /* Pattern buttons */
+    .pattern-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+
+    .pattern-btn {
+      background: var(--panel);
+      border: 1.5px solid var(--border);
+      border-radius: var(--radius);
+      padding: 8px 6px 7px;
+      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 5px;
+      font-size: 11px;
+      font-weight: 500;
+      color: #555;
+      transition: border-color 0.1s, color 0.1s;
+      line-height: 1;
+    }
+
+    .pattern-btn:hover { border-color: #bbb; }
+    .pattern-btn.active { border-color: var(--accent); color: var(--accent); }
+    .pattern-thumb { width: 44px; height: 30px; display: block; }
+
+    /* Color */
+    .color-row { display: flex; align-items: center; justify-content: space-between; height: 30px; }
+    .control-label { font-size: 13px; color: #333; }
+    .color-controls { display: flex; align-items: center; gap: 6px; }
+
+    input[type="color"] {
+      -webkit-appearance: none; appearance: none;
+      width: 30px; height: 30px;
+      border: 1.5px solid var(--border);
+      border-radius: 6px;
+      cursor: pointer; padding: 3px; background: white;
+    }
+
+    input[type="color"]::-webkit-color-swatch-wrapper { padding: 0; }
+    input[type="color"]::-webkit-color-swatch { border: none; border-radius: 3px; }
+
+    .none-btn {
+      font-size: 11px; font-weight: 500; color: #555;
+      background: white; border: 1.5px solid var(--border);
+      border-radius: 6px; padding: 4px 8px; cursor: pointer;
+      line-height: 1.2; transition: border-color 0.1s, color 0.1s;
+    }
+
+    .none-btn.active { border-color: var(--accent); color: var(--accent); }
+
+    /* Sliders */
+    .slider-row { display: flex; flex-direction: column; gap: 6px; }
+
+    .slider-header { display: flex; justify-content: space-between; align-items: baseline; }
+
+    .slider-val { font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
+
+    input[type="range"] {
+      -webkit-appearance: none; appearance: none;
+      width: 100%; height: 3px;
+      border-radius: 2px; background: #ddd;
+      outline: none; cursor: pointer;
+    }
+
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      width: 14px; height: 14px;
+      border-radius: 50%; background: var(--accent); cursor: pointer;
+    }
+
+    /* 3×3 compass rose direction buttons */
+    .dir-grid { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 4px; }
+
+    .dir-btn {
+      background: white; border: 1.5px solid var(--border);
+      border-radius: 6px; padding: 7px;
+      cursor: pointer; font-size: 15px; line-height: 1; text-align: center;
+      transition: border-color 0.1s;
+    }
+
+    .dir-btn:hover { border-color: #bbb; }
+    .dir-btn.active { border-color: var(--accent); }
+    .dir-btn.dir-center { visibility: hidden; pointer-events: none; }
+
+    /* Mode / type tabs */
+    .mode-tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; }
+    .three-tabs { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 4px; }
+    .four-tabs  { display: grid; grid-template-columns: 1fr 1fr 1fr 1fr; gap: 4px; }
+
+    .tab-btn {
+      padding: 7px 4px; border: 1.5px solid var(--border);
+      border-radius: 6px; background: white;
+      font-size: 11px; font-weight: 500; cursor: pointer;
+      text-align: center; color: #555; font-family: inherit;
+      transition: border-color 0.1s, color 0.1s; line-height: 1.2;
+    }
+
+    .tab-btn.active { border-color: var(--accent); color: var(--accent); }
+
+    /* Canvas size */
+    .size-row { display: flex; align-items: center; gap: 8px; }
+
+    .size-input {
+      flex: 1; padding: 6px;
+      border: 1.5px solid var(--border); border-radius: 6px;
+      font-size: 13px; text-align: center;
+      font-family: inherit; color: var(--text); outline: none;
+    }
+
+    .size-input:focus { border-color: #999; }
+    .size-sep { font-size: 13px; color: var(--muted); }
+
+    /* Buttons */
+    .btn-stack { display: flex; flex-direction: column; gap: 6px; }
+
+    .btn {
+      width: 100%; padding: 9px 16px;
+      border-radius: var(--radius);
+      font-size: 13px; font-weight: 500;
+      cursor: pointer; border: none;
+      font-family: inherit;
+      transition: opacity 0.1s, background 0.1s; line-height: 1;
+    }
+
+    .btn:active { opacity: 0.75; }
+    .btn-fill { background: var(--accent); color: white; }
+    .btn-fill:hover { background: #333; }
+    .btn-outline { background: transparent; border: 1.5px solid var(--border); color: var(--text); }
+    .btn-outline:hover { border-color: #bbb; }
+  </style>
+</head>
+<body>
+
+<header>
+  <h1>Dotfield</h1>
+  <a href="https://github.com/kemie/Dotfield" target="_blank" rel="noopener">GitHub ↗</a>
+</header>
+
+<div class="app">
+  <div class="preview-area">
+    <div class="preview-col">
+      <div class="anim-bar" id="anim-bar" style="display:none">
+        <button class="play-btn" id="btn-playpause">⏸ Pause</button>
+      </div>
+      <div class="preview-frame">
+        <svg id="preview"></svg>
+        <canvas id="preview-canvas" style="display:none"></canvas>
+      </div>
+    </div>
+  </div>
+
+  <div class="panel">
+
+    <!-- Pattern -->
+    <div class="section">
+      <div class="section-label">Pattern</div>
+      <div class="pattern-grid" id="pattern-grid">
+        <button class="pattern-btn active" data-pattern="linear">
+          <svg class="pattern-thumb" id="thumb-linear" viewBox="0 0 44 30"></svg>
+          Linear
+        </button>
+        <button class="pattern-btn" data-pattern="diagonal">
+          <svg class="pattern-thumb" id="thumb-diagonal" viewBox="0 0 44 30"></svg>
+          Diagonal
+        </button>
+        <button class="pattern-btn" data-pattern="hex">
+          <svg class="pattern-thumb" id="thumb-hex" viewBox="0 0 44 30"></svg>
+          Hex
+        </button>
+        <button class="pattern-btn" data-pattern="radial">
+          <svg class="pattern-thumb" id="thumb-radial" viewBox="0 0 44 30"></svg>
+          Radial
+        </button>
+      </div>
+    </div>
+
+    <!-- Appearance -->
+    <div class="section">
+      <div class="section-label">Appearance</div>
+      <div class="color-row">
+        <span class="control-label">Dot color</span>
+        <div class="color-controls"><input type="color" id="dot-color" value="#111111"></div>
+      </div>
+      <div class="color-row">
+        <span class="control-label">Background</span>
+        <div class="color-controls">
+          <input type="color" id="bg-color" value="#ffffff">
+          <button class="none-btn" id="none-btn">None</button>
+        </div>
+      </div>
+      <div class="slider-row">
+        <div class="slider-header">
+          <span class="control-label">Dot size</span>
+          <span class="slider-val" id="size-val">6px</span>
+        </div>
+        <input type="range" id="dot-size" min="1" max="30" value="6">
+      </div>
+      <div class="slider-row">
+        <div class="slider-header">
+          <span class="control-label">Spacing</span>
+          <span class="slider-val" id="spacing-val">20px</span>
+        </div>
+        <input type="range" id="dot-spacing" min="6" max="80" value="20">
+      </div>
+    </div>
+
+    <!-- Gradient -->
+    <div class="section">
+      <div class="section-head">
+        <span class="section-label">Gradient</span>
+        <label class="toggle-label">
+          <input class="toggle-input" type="checkbox" id="grad-enabled">
+          <span class="toggle-track"></span>
+        </label>
+      </div>
+      <div class="section-body off" id="grad-body">
+        <div class="dir-grid">
+          <button class="dir-btn" data-dir="brtl">↖</button>
+          <button class="dir-btn" data-dir="bt">↑</button>
+          <button class="dir-btn" data-dir="bltr">↗</button>
+          <button class="dir-btn" data-dir="rl">←</button>
+          <button class="dir-btn dir-center" disabled></button>
+          <button class="dir-btn active" data-dir="lr">→</button>
+          <button class="dir-btn" data-dir="trbl">↙</button>
+          <button class="dir-btn" data-dir="tb">↓</button>
+          <button class="dir-btn" data-dir="tlbr">↘</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Randomize -->
+    <div class="section">
+      <div class="section-head">
+        <span class="section-label">Randomize</span>
+        <label class="toggle-label">
+          <input class="toggle-input" type="checkbox" id="rand-enabled">
+          <span class="toggle-track"></span>
+        </label>
+      </div>
+      <div class="section-body off" id="rand-body">
+        <div class="mode-tabs">
+          <button class="tab-btn active" data-mode="clusters">Clusters</button>
+          <button class="tab-btn" data-mode="perdot">Per dot</button>
+        </div>
+        <div class="slider-row">
+          <div class="slider-header">
+            <span class="control-label">Amount</span>
+            <span class="slider-val" id="rand-val">50%</span>
+          </div>
+          <input type="range" id="rand-amount" min="0" max="100" value="50">
+        </div>
+        <button class="btn btn-outline" id="btn-reshuffle">Reshuffle</button>
+      </div>
+    </div>
+
+    <!-- Animation -->
+    <div class="section">
+      <div class="section-head">
+        <span class="section-label">Animation</span>
+        <label class="toggle-label">
+          <input class="toggle-input" type="checkbox" id="anim-enabled">
+          <span class="toggle-track"></span>
+        </label>
+      </div>
+      <div class="section-body off" id="anim-body">
+
+        <div class="three-tabs" id="anim-type-tabs">
+          <button class="tab-btn active" data-anim-type="linear">Linear</button>
+          <button class="tab-btn" data-anim-type="radial">Radial</button>
+          <button class="tab-btn" data-anim-type="random">Random</button>
+        </div>
+
+        <!-- Linear direction -->
+        <div id="anim-dir-linear">
+          <div class="dir-grid">
+            <button class="dir-btn" data-anim-dir="brtl">↖</button>
+            <button class="dir-btn" data-anim-dir="bt">↑</button>
+            <button class="dir-btn" data-anim-dir="bltr">↗</button>
+            <button class="dir-btn" data-anim-dir="rl">←</button>
+            <button class="dir-btn dir-center" disabled></button>
+            <button class="dir-btn active" data-anim-dir="lr">→</button>
+            <button class="dir-btn" data-anim-dir="trbl">↙</button>
+            <button class="dir-btn" data-anim-dir="tb">↓</button>
+            <button class="dir-btn" data-anim-dir="tlbr">↘</button>
+          </div>
+        </div>
+
+        <!-- Radial direction -->
+        <div id="anim-dir-radial" style="display:none">
+          <div class="mode-tabs">
+            <button class="tab-btn active" data-radial-dir="out">Outward</button>
+            <button class="tab-btn" data-radial-dir="in">Inward</button>
+          </div>
+        </div>
+
+        <div class="slider-row">
+          <div class="slider-header">
+            <span class="control-label">Speed</span>
+            <span class="slider-val" id="speed-val">1.0×</span>
+          </div>
+          <input type="range" id="anim-speed" min="1" max="30" value="10">
+        </div>
+
+        <div class="slider-row">
+          <div class="slider-header">
+            <span class="control-label">Amplitude</span>
+            <span class="slider-val" id="amp-val">100%</span>
+          </div>
+          <input type="range" id="anim-amp" min="0" max="100" value="100">
+        </div>
+
+        <div class="slider-row" id="anim-wave-row">
+          <div class="slider-header">
+            <span class="control-label">Wavelength</span>
+            <span class="slider-val" id="wave-val">5</span>
+          </div>
+          <input type="range" id="anim-wave" min="1" max="20" value="5">
+        </div>
+
+        <div>
+          <div class="control-label" style="margin-bottom:6px; font-size:13px">Easing</div>
+          <div class="four-tabs" id="ease-tabs">
+            <button class="tab-btn active" data-ease="none">None</button>
+            <button class="tab-btn" data-ease="in">In</button>
+            <button class="tab-btn" data-ease="out">Out</button>
+            <button class="tab-btn" data-ease="inout">In/Out</button>
+          </div>
+        </div>
+
+      </div>
+    </div>
+
+    <!-- Canvas -->
+    <div class="section">
+      <div class="section-label">Canvas</div>
+      <div class="size-row">
+        <input class="size-input" type="number" id="canvas-w" value="800" min="100" max="4000">
+        <span class="size-sep">×</span>
+        <input class="size-input" type="number" id="canvas-h" value="600" min="100" max="4000">
+      </div>
+    </div>
+
+    <!-- Export -->
+    <div class="section">
+      <div class="section-label">Export</div>
+      <div class="btn-stack">
+        <button class="btn btn-fill" id="btn-anim-svg" style="display:none">Download Animated SVG</button>
+        <button class="btn btn-fill" id="btn-svg">Download SVG</button>
+        <button class="btn btn-outline" id="btn-png">Download PNG</button>
+      </div>
+    </div>
+
+  </div>
+</div>
+
+<script>
+'use strict';
+
+// ── State ─────────────────────────────────────────────────────────────────────
+
+const state = {
+  pattern: 'linear',
+  dotColor: '#111111',
+  bgColor: '#ffffff',
+  bgNone: false,
+  dotSize: 6,
+  spacing: 20,
+  width: 800,
+  height: 600,
+  gradient: { enabled: false, direction: 'lr' },
+  random:   { enabled: false, mode: 'clusters', amount: 0.5, seed: Math.floor(Math.random() * 1e6) },
+  animation: {
+    enabled:    false,
+    playing:    true,
+    type:       'linear',  // linear | radial | random
+    direction:  'lr',      // lr | rl | tb | bt  (linear)
+    radialDir:  'out',     // out | in  (radial)
+    speed:      1.0,       // cycles per second
+    amplitude:  1.0,       // 0–1, how far toward 0 dots shrink
+    wavelength: 5,         // multiplier × spacing = wave length in px
+    easing:     'none',    // none | in | out | inout
+  },
+};
+
+// ── Math helpers ──────────────────────────────────────────────────────────────
+
+function hashDot(x, y, seed) {
+  const ix = Math.round(x * 10), iy = Math.round(y * 10);
+  let n = Math.imul(ix, 1619) ^ Math.imul(iy, 31337) ^ Math.imul(seed, 1000003);
+  n = Math.imul(n ^ (n >>> 13), 1274126177);
+  return ((n ^ (n >>> 16)) >>> 0) / 0xFFFFFFFF;
+}
+
+function valueNoise(x, y, seed, scale) {
+  const fx = x / scale, fy = y / scale;
+  const ix = Math.floor(fx), iy = Math.floor(fy);
+  const tx = fx - ix,       ty = fy - iy;
+  const sx = tx * tx * (3 - 2 * tx);
+  const sy = ty * ty * (3 - 2 * ty);
+  function rand(gx, gy) {
+    let n = Math.imul(gx, 374761393) ^ Math.imul(gy, 668265263) ^ Math.imul(seed, 1234567);
+    n = Math.imul(n ^ (n >>> 13), 1274126177);
+    return ((n ^ (n >>> 16)) >>> 0) / 0xFFFFFFFF;
+  }
+  const a = rand(ix, iy), b = rand(ix+1, iy), c = rand(ix, iy+1), d = rand(ix+1, iy+1);
+  return a + (b-a)*sx + (c-a)*sy + (a-b-c+d)*sx*sy;
+}
+
+// ── Dot size (static, includes gradient + random) ─────────────────────────────
+
+function computeRadius(x, y) {
+  const { dotSize, width, height, gradient, random } = state;
+  let size = dotSize;
+  if (gradient.enabled) {
+    let t;
+    switch (gradient.direction) {
+      case 'lr':   t = x / width; break;
+      case 'rl':   t = 1 - x / width; break;
+      case 'tb':   t = y / height; break;
+      case 'bt':   t = 1 - y / height; break;
+      case 'tlbr': t = (x / width + y / height) / 2; break;
+      case 'brtl': t = 1 - (x / width + y / height) / 2; break;
+      case 'trbl': t = ((width - x) / width + y / height) / 2; break;
+      case 'bltr': t = (x / width + (height - y) / height) / 2; break;
+    }
+    size = dotSize * (1 - t);
+  }
+  if (random.enabled) {
+    const noiseScale = Math.max(60, state.spacing * 3);
+    const rv = random.mode === 'clusters'
+      ? valueNoise(x, y, random.seed, noiseScale)
+      : hashDot(x, y, random.seed);
+    size = size * (1 - random.amount + random.amount * rv);
+  }
+  return Math.max(0, size) / 2;
+}
+
+// ── Animation phase per dot ───────────────────────────────────────────────────
+
+function computePhase(x, y) {
+  const { width, height, spacing, animation } = state;
+  const { type, direction, radialDir, wavelength } = animation;
+  const waveLen = wavelength * spacing;
+  switch (type) {
+    case 'linear': {
+      let pos;
+      switch (direction) {
+        case 'lr':   pos = x; break;
+        case 'rl':   pos = width - x; break;
+        case 'tb':   pos = y; break;
+        case 'bt':   pos = height - y; break;
+        case 'tlbr': pos = x + y; break;
+        case 'brtl': pos = (width - x) + (height - y); break;
+        case 'trbl': pos = (width - x) + y; break;
+        case 'bltr': pos = x + (height - y); break;
+      }
+      return pos / waveLen;
+    }
+    case 'radial': {
+      const cx = width / 2, cy = height / 2;
+      const dist = Math.hypot(x - cx, y - cy);
+      return (radialDir === 'out' ? dist : -dist) / waveLen;
+    }
+    case 'random':
+      return hashDot(x, y, 99991); // stable per-dot random phase
+  }
+}
+
+// ── Easing ────────────────────────────────────────────────────────────────────
+
+function applyEasing(v, easing) {
+  switch (easing) {
+    case 'in':    return v * v;
+    case 'out':   return 1 - (1 - v) * (1 - v);
+    case 'inout': return v < 0.5 ? 2 * v * v : 1 - 2 * (1 - v) * (1 - v);
+    default:      return v;
+  }
+}
+
+// Normalized sine [0,1]: 0 = minimum size, 1 = full size
+function animatedFactor(t, phase) {
+  const { speed, amplitude, easing } = state.animation;
+  const raw = (Math.sin(2 * Math.PI * (t * speed - phase)) + 1) / 2;
+  const eased = applyEasing(raw, easing);
+  return 1 - amplitude * (1 - eased); // 1 = full size, (1-amplitude) = minimum
+}
+
+// ── Dot position generators ───────────────────────────────────────────────────
+
+function linearPositions(w, h, s) {
+  const pts = [];
+  for (let y = s / 2; y < h; y += s)
+    for (let x = s / 2; x < w; x += s)
+      pts.push([x, y]);
+  return pts;
+}
+
+function diagonalPositions(w, h, s) {
+  const pts = [];
+  for (let y = 0; y <= h; y += s)
+    for (let x = 0; x <= w; x += s) {
+      if (x >= 0 && x <= w && y >= 0 && y <= h) pts.push([x, y]);
+      const cx = x + s / 2, cy = y + s / 2;
+      if (cx <= w && cy <= h) pts.push([cx, cy]);
+    }
+  return pts;
+}
+
+function hexPositions(w, h, s) {
+  const rowH = s * Math.sqrt(3) / 2;
+  const pts = [];
+  let row = 0;
+  for (let y = 0; y <= h; y += rowH, row++) {
+    const offset = (row % 2) * (s / 2);
+    for (let x = offset; x <= w; x += s)
+      pts.push([x, y]);
+  }
+  return pts;
+}
+
+function radialPositions(w, h, s) {
+  const cx = w / 2, cy = h / 2;
+  const maxR = Math.hypot(Math.max(cx, w - cx), Math.max(cy, h - cy));
+  const pts = [[cx, cy]];
+  for (let ring = 1; ring * s <= maxR + s; ring++) {
+    const rr = ring * s;
+    const count = Math.max(6, Math.round((2 * Math.PI * rr) / s));
+    for (let i = 0; i < count; i++) {
+      const angle = (2 * Math.PI * i) / count;
+      const x = cx + rr * Math.cos(angle), y = cy + rr * Math.sin(angle);
+      if (x + s / 2 >= 0 && x - s / 2 <= w && y + s / 2 >= 0 && y - s / 2 <= h)
+        pts.push([x, y]);
+    }
+  }
+  return pts;
+}
+
+const positionGenerators = { linear: linearPositions, diagonal: diagonalPositions, hex: hexPositions, radial: radialPositions };
+
+// ── Static SVG tile generators ────────────────────────────────────────────────
+
+function svgLinear({ width, height, dotSize, spacing, dotColor, bgColor, bgNone }) {
+  const r = dotSize / 2, s = spacing;
+  const bg = bgNone ? '' : `\n  <rect width="${width}" height="${height}" fill="${bgColor}"/>`;
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}">
+  <defs>
+    <pattern id="p" x="0" y="0" width="${s}" height="${s}" patternUnits="userSpaceOnUse">
+      <circle cx="${s/2}" cy="${s/2}" r="${r}" fill="${dotColor}"/>
+    </pattern>
+  </defs>${bg}
+  <rect width="${width}" height="${height}" fill="url(#p)"/>
+</svg>`;
+}
+
+function svgDiagonal({ width, height, dotSize, spacing, dotColor, bgColor, bgNone }) {
+  const r = dotSize / 2, s = spacing;
+  const bg = bgNone ? '' : `\n  <rect width="${width}" height="${height}" fill="${bgColor}"/>`;
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}">
+  <defs>
+    <pattern id="p" x="0" y="0" width="${s}" height="${s}" patternUnits="userSpaceOnUse">
+      <circle cx="0"    cy="0"    r="${r}" fill="${dotColor}"/>
+      <circle cx="${s}" cy="0"    r="${r}" fill="${dotColor}"/>
+      <circle cx="0"    cy="${s}" r="${r}" fill="${dotColor}"/>
+      <circle cx="${s}" cy="${s}" r="${r}" fill="${dotColor}"/>
+      <circle cx="${s/2}" cy="${s/2}" r="${r}" fill="${dotColor}"/>
+    </pattern>
+  </defs>${bg}
+  <rect width="${width}" height="${height}" fill="url(#p)"/>
+</svg>`;
+}
+
+function svgHex({ width, height, dotSize, spacing, dotColor, bgColor, bgNone }) {
+  const r = dotSize / 2, s = spacing;
+  const rowH = +(s * Math.sqrt(3) / 2).toFixed(4);
+  const tileH = +(rowH * 2).toFixed(4);
+  const bg = bgNone ? '' : `\n  <rect width="${width}" height="${height}" fill="${bgColor}"/>`;
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}">
+  <defs>
+    <pattern id="p" x="0" y="0" width="${s}" height="${tileH}" patternUnits="userSpaceOnUse">
+      <circle cx="0"      cy="0"        r="${r}" fill="${dotColor}"/>
+      <circle cx="${s}"   cy="0"        r="${r}" fill="${dotColor}"/>
+      <circle cx="${s/2}" cy="${rowH}"  r="${r}" fill="${dotColor}"/>
+      <circle cx="0"      cy="${tileH}" r="${r}" fill="${dotColor}"/>
+      <circle cx="${s}"   cy="${tileH}" r="${r}" fill="${dotColor}"/>
+    </pattern>
+  </defs>${bg}
+  <rect width="${width}" height="${height}" fill="url(#p)"/>
+</svg>`;
+}
+
+function svgRadial({ width, height, dotSize, spacing, dotColor, bgColor, bgNone }) {
+  const r = dotSize / 2, cx = width / 2, cy = height / 2;
+  const maxR = Math.hypot(Math.max(cx, width-cx), Math.max(cy, height-cy));
+  const bg = bgNone ? '' : `\n  <rect width="${width}" height="${height}" fill="${bgColor}"/>`;
+  let dots = `  <circle cx="${cx}" cy="${cy}" r="${r}" fill="${dotColor}"/>`;
+  for (let ring = 1; ring * spacing <= maxR + spacing; ring++) {
+    const rr = ring * spacing;
+    const count = Math.max(6, Math.round((2 * Math.PI * rr) / spacing));
+    for (let i = 0; i < count; i++) {
+      const angle = (2 * Math.PI * i) / count;
+      const x = cx + rr * Math.cos(angle), y = cy + rr * Math.sin(angle);
+      if (x + r >= 0 && x - r <= width && y + r >= 0 && y - r <= height)
+        dots += `\n  <circle cx="${x.toFixed(2)}" cy="${y.toFixed(2)}" r="${r}" fill="${dotColor}"/>`;
+    }
+  }
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}">${bg}\n${dots}\n</svg>`;
+}
+
+const tileGenerators = { linear: svgLinear, diagonal: svgDiagonal, hex: svgHex, radial: svgRadial };
+
+// ── Static SVG generation ─────────────────────────────────────────────────────
+
+function generateSVG() {
+  const { pattern, dotColor, bgColor, bgNone, width, height, dotSize, spacing, gradient, random } = state;
+  if (!gradient.enabled && !random.enabled) {
+    return tileGenerators[pattern]({ width, height, dotSize, spacing, dotColor, bgColor, bgNone });
+  }
+  const positions = positionGenerators[pattern](width, height, spacing);
+  const bg = bgNone ? '' : `\n  <rect width="${width}" height="${height}" fill="${bgColor}"/>`;
+  let circles = '';
+  for (const [x, y] of positions) {
+    const r = computeRadius(x, y);
+    if (r < 0.1) continue;
+    circles += `\n  <circle cx="${x.toFixed(2)}" cy="${y.toFixed(2)}" r="${r.toFixed(2)}" fill="${dotColor}"/>`;
+  }
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}">${bg}${circles}\n</svg>`;
+}
+
+// ── Export SVG (always individual circles — Figma doesn't support <pattern>) ──
+
+function generateExportSVG() {
+  const { pattern, dotColor, bgColor, bgNone, width, height, spacing } = state;
+  const positions = positionGenerators[pattern](width, height, spacing);
+  const bg = bgNone ? '' : `\n  <rect width="${width}" height="${height}" fill="${bgColor}"/>`;
+  let circles = '';
+  for (const [x, y] of positions) {
+    const r = computeRadius(x, y);
+    if (r < 0.1) continue;
+    circles += `\n  <circle cx="${x.toFixed(2)}" cy="${y.toFixed(2)}" r="${r.toFixed(2)}" fill="${dotColor}"/>`;
+  }
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}">${bg}${circles}\n</svg>`;
+}
+
+// ── Animated SVG generation (SMIL) ────────────────────────────────────────────
+
+function generateAnimatedSVG() {
+  const { pattern, dotColor, bgColor, bgNone, width, height, spacing, animation } = state;
+  const { speed, amplitude, easing } = animation;
+  const cycleDur = (1 / speed).toFixed(4);
+
+  // SMIL keySplines for each easing mode (two intervals: min→max and max→min)
+  const splineMap = {
+    none:  '0.45 0 0.55 1;0.45 0 0.55 1',
+    in:    '0.8 0 1 1;0 0 0.2 1',
+    out:   '0 0 0.2 1;0.8 0 1 1',
+    inout: '0.9 0 0.1 1;0.9 0 0.1 1',
+  };
+  const keySplines = splineMap[easing];
+
+  const positions = positionGenerators[pattern](width, height, spacing);
+  const bg = bgNone ? '' : `\n  <rect width="${width}" height="${height}" fill="${bgColor}"/>`;
+
+  let circles = '';
+  for (const [x, y] of positions) {
+    const baseR = computeRadius(x, y);
+    if (baseR < 0.1) continue;
+
+    const maxR = baseR.toFixed(2);
+    const minR = (baseR * (1 - amplitude)).toFixed(2);
+
+    const phase = computePhase(x, y);
+    const phaseF = ((phase % 1) + 1) % 1;  // fractional part, always [0,1]
+    const beginS = -(phaseF * parseFloat(cycleDur)).toFixed(4);
+
+    circles += `\n  <circle cx="${x.toFixed(2)}" cy="${y.toFixed(2)}" r="${minR}" fill="${dotColor}">` +
+      `<animate attributeName="r" values="${minR};${maxR};${minR}" dur="${cycleDur}s" begin="${beginS}s"` +
+      ` repeatCount="indefinite" calcMode="spline" keyTimes="0;0.5;1" keySplines="${keySplines}"/>` +
+      `</circle>`;
+  }
+
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}">${bg}${circles}\n</svg>`;
+}
+
+// ── Canvas animation loop ─────────────────────────────────────────────────────
+
+const canvasEl  = document.getElementById('preview-canvas');
+const previewEl = document.getElementById('preview');
+const domParser = new DOMParser();
+const PREVIEW_MAX = 560;
+
+let animFrameId = null;
+let animT0      = null;
+let pausedAt    = 0;
+
+function getPreviewScale() {
+  return Math.min(1, PREVIEW_MAX / Math.max(state.width, state.height));
+}
+
+function renderCanvasFrame(t) {
+  const { width, height, dotColor, bgColor, bgNone, spacing } = state;
+  const scale = getPreviewScale();
+
+  const ctx = canvasEl.getContext('2d');
+  ctx.clearRect(0, 0, canvasEl.width, canvasEl.height);
+
+  if (!bgNone) {
+    ctx.fillStyle = bgColor;
+    ctx.fillRect(0, 0, canvasEl.width, canvasEl.height);
+  }
+
+  ctx.fillStyle = dotColor;
+
+  const positions = positionGenerators[state.pattern](width, height, spacing);
+  for (const [x, y] of positions) {
+    const baseR = computeRadius(x, y);
+    if (baseR < 0.01) continue;
+    const phase  = computePhase(x, y);
+    const factor = animatedFactor(t, phase);
+    const r = baseR * factor;
+    if (r < 0.1) continue;
+    ctx.beginPath();
+    ctx.arc(x * scale, y * scale, r * scale, 0, Math.PI * 2);
+    ctx.fill();
+  }
+}
+
+function startAnimLoop() {
+  stopAnimLoop();
+  animT0 = null;
+  function frame(now) {
+    if (!animT0) animT0 = now - pausedAt * 1000;
+    const t = (now - animT0) / 1000;
+    renderCanvasFrame(t);
+    animFrameId = requestAnimationFrame(frame);
+  }
+  animFrameId = requestAnimationFrame(frame);
+}
+
+function stopAnimLoop() {
+  if (animFrameId) {
+    cancelAnimationFrame(animFrameId);
+    animFrameId = null;
+  }
+}
+
+// ── Static preview rendering ──────────────────────────────────────────────────
+
+let rafId = null;
+
+function scheduleRender() {
+  if (rafId) cancelAnimationFrame(rafId);
+  rafId = requestAnimationFrame(() => {
+    rafId = null;
+    if (state.animation.enabled) {
+      resizeCanvas();
+      // Canvas loop already running; re-render one frame immediately for settings changes
+      if (!state.animation.playing) renderCanvasFrame(pausedAt);
+    } else {
+      renderStaticPreview();
+    }
+  });
+}
+
+function resizeCanvas() {
+  const scale = getPreviewScale();
+  const pw = Math.round(state.width  * scale);
+  const ph = Math.round(state.height * scale);
+  if (canvasEl.width !== pw || canvasEl.height !== ph) {
+    canvasEl.width  = pw;
+    canvasEl.height = ph;
+  }
+}
+
+function renderStaticPreview() {
+  const { width, height, bgNone } = state;
+  const scale = getPreviewScale();
+  const pw = Math.round(width * scale), ph = Math.round(height * scale);
+
+  previewEl.setAttribute('width', pw);
+  previewEl.setAttribute('height', ph);
+  previewEl.setAttribute('viewBox', `0 0 ${width} ${height}`);
+
+  const doc = domParser.parseFromString(generateSVG(), 'image/svg+xml');
+  previewEl.innerHTML = '';
+  for (const child of doc.documentElement.childNodes)
+    previewEl.appendChild(document.importNode(child, true));
+
+  previewEl.style.backgroundImage = bgNone
+    ? `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16'%3E%3Crect width='8' height='8' fill='%23ccc'/%3E%3Crect x='8' y='8' width='8' height='8' fill='%23ccc'/%3E%3C/svg%3E")`
+    : '';
+  previewEl.style.backgroundColor = bgNone ? '#e8e8e8' : '';
+}
+
+function enableAnimationMode() {
+  previewEl.style.display   = 'none';
+  canvasEl.style.display    = 'block';
+  document.getElementById('anim-bar').style.display = 'flex';
+  document.getElementById('btn-anim-svg').style.display = '';
+  document.getElementById('btn-svg').style.display     = 'none';
+  document.getElementById('btn-png').style.display     = 'none';
+  resizeCanvas();
+  startAnimLoop();
+}
+
+function disableAnimationMode() {
+  stopAnimLoop();
+  canvasEl.style.display    = 'none';
+  previewEl.style.display   = 'block';
+  document.getElementById('anim-bar').style.display = 'none';
+  document.getElementById('btn-anim-svg').style.display = 'none';
+  document.getElementById('btn-svg').style.display     = '';
+  document.getElementById('btn-png').style.display     = '';
+  renderStaticPreview();
+}
+
+// ── Thumbnails ────────────────────────────────────────────────────────────────
+
+function renderThumbs() {
+  const S = 8, R = 1.8, W = 44, H = 30;
+  function makeDots(pts) {
+    return pts
+      .filter(([x, y]) => x + R >= 0 && x - R <= W && y + R >= 0 && y - R <= H)
+      .map(([x, y]) => `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${R}" fill="#333"/>`)
+      .join('');
+  }
+  const linPts = [];
+  for (let x = S/2; x <= W+S; x += S) for (let y = S/2; y <= H+S; y += S) linPts.push([x, y]);
+  document.getElementById('thumb-linear').innerHTML = makeDots(linPts);
+
+  const diagPts = [];
+  for (let x = 0; x <= W+S; x += S) for (let y = 0; y <= H+S; y += S) {
+    diagPts.push([x, y]); diagPts.push([x+S/2, y+S/2]);
+  }
+  document.getElementById('thumb-diagonal').innerHTML = makeDots(diagPts);
+
+  const hexPts = [], rowH = S * Math.sqrt(3) / 2;
+  let row = 0;
+  for (let y = 0; y <= H + rowH; y += rowH, row++) {
+    const offset = (row % 2) * (S / 2);
+    for (let x = offset; x <= W+S; x += S) hexPts.push([x, y]);
+  }
+  document.getElementById('thumb-hex').innerHTML = makeDots(hexPts);
+
+  const rcx = W/2, rcy = H/2, radPts = [[rcx, rcy]];
+  for (let ring = 1; ring <= 4; ring++) {
+    const rr = ring * S, count = Math.max(4, Math.round((2*Math.PI*rr)/S));
+    for (let i = 0; i < count; i++) {
+      const a = (2*Math.PI*i)/count;
+      radPts.push([rcx + rr*Math.cos(a), rcy + rr*Math.sin(a)]);
+    }
+  }
+  document.getElementById('thumb-radial').innerHTML = makeDots(radPts);
+}
+
+// ── Controls ──────────────────────────────────────────────────────────────────
+
+// Pattern
+document.getElementById('pattern-grid').addEventListener('click', e => {
+  const btn = e.target.closest('[data-pattern]');
+  if (!btn) return;
+  document.querySelectorAll('.pattern-btn').forEach(b => b.classList.remove('active'));
+  btn.classList.add('active');
+  state.pattern = btn.dataset.pattern;
+  scheduleRender();
+});
+
+// Appearance
+const dotColorEl = document.getElementById('dot-color');
+dotColorEl.addEventListener('input', () => { state.dotColor = dotColorEl.value; scheduleRender(); });
+
+const bgColorEl = document.getElementById('bg-color');
+bgColorEl.addEventListener('input', () => {
+  state.bgColor = bgColorEl.value; state.bgNone = false;
+  document.getElementById('none-btn').classList.remove('active');
+  scheduleRender();
+});
+
+document.getElementById('none-btn').addEventListener('click', () => {
+  state.bgNone = !state.bgNone;
+  document.getElementById('none-btn').classList.toggle('active');
+  scheduleRender();
+});
+
+const dotSizeEl = document.getElementById('dot-size');
+dotSizeEl.addEventListener('input', () => {
+  state.dotSize = +dotSizeEl.value;
+  document.getElementById('size-val').textContent = state.dotSize + 'px';
+  scheduleRender();
+});
+
+const spacingEl = document.getElementById('dot-spacing');
+spacingEl.addEventListener('input', () => {
+  state.spacing = +spacingEl.value;
+  document.getElementById('spacing-val').textContent = state.spacing + 'px';
+  scheduleRender();
+});
+
+// Gradient
+const gradEnabledEl = document.getElementById('grad-enabled');
+gradEnabledEl.addEventListener('change', () => {
+  state.gradient.enabled = gradEnabledEl.checked;
+  document.getElementById('grad-body').classList.toggle('off', !gradEnabledEl.checked);
+  scheduleRender();
+});
+
+document.getElementById('grad-body').addEventListener('click', e => {
+  const btn = e.target.closest('[data-dir]');
+  if (!btn) return;
+  document.querySelectorAll('#grad-body .dir-btn').forEach(b => b.classList.remove('active'));
+  btn.classList.add('active');
+  state.gradient.direction = btn.dataset.dir;
+  scheduleRender();
+});
+
+// Randomize
+const randEnabledEl = document.getElementById('rand-enabled');
+randEnabledEl.addEventListener('change', () => {
+  state.random.enabled = randEnabledEl.checked;
+  document.getElementById('rand-body').classList.toggle('off', !randEnabledEl.checked);
+  scheduleRender();
+});
+
+document.getElementById('rand-body').addEventListener('click', e => {
+  const btn = e.target.closest('[data-mode]');
+  if (!btn) return;
+  document.querySelectorAll('#rand-body .tab-btn').forEach(b => b.classList.remove('active'));
+  btn.classList.add('active');
+  state.random.mode = btn.dataset.mode;
+  scheduleRender();
+});
+
+const randAmountEl = document.getElementById('rand-amount');
+randAmountEl.addEventListener('input', () => {
+  state.random.amount = +randAmountEl.value / 100;
+  document.getElementById('rand-val').textContent = randAmountEl.value + '%';
+  scheduleRender();
+});
+
+document.getElementById('btn-reshuffle').addEventListener('click', () => {
+  state.random.seed = Math.floor(Math.random() * 1e6);
+  scheduleRender();
+});
+
+// Animation toggle
+const animEnabledEl = document.getElementById('anim-enabled');
+const animBodyEl    = document.getElementById('anim-body');
+
+animEnabledEl.addEventListener('change', () => {
+  state.animation.enabled = animEnabledEl.checked;
+  animBodyEl.classList.toggle('off', !animEnabledEl.checked);
+  if (state.animation.enabled) {
+    enableAnimationMode();
+  } else {
+    disableAnimationMode();
+  }
+});
+
+// Animation type
+document.getElementById('anim-type-tabs').addEventListener('click', e => {
+  const btn = e.target.closest('[data-anim-type]');
+  if (!btn) return;
+  document.querySelectorAll('#anim-type-tabs .tab-btn').forEach(b => b.classList.remove('active'));
+  btn.classList.add('active');
+  state.animation.type = btn.dataset.animType;
+  // Show/hide direction controls
+  const isLinear = state.animation.type === 'linear';
+  const isRadial = state.animation.type === 'radial';
+  document.getElementById('anim-dir-linear').style.display  = isLinear ? '' : 'none';
+  document.getElementById('anim-dir-radial').style.display  = isRadial ? '' : 'none';
+  document.getElementById('anim-wave-row').style.display    = state.animation.type !== 'random' ? '' : 'none';
+  scheduleRender();
+});
+
+// Animation linear direction
+document.getElementById('anim-dir-linear').addEventListener('click', e => {
+  const btn = e.target.closest('[data-anim-dir]');
+  if (!btn) return;
+  document.querySelectorAll('#anim-dir-linear .dir-btn').forEach(b => b.classList.remove('active'));
+  btn.classList.add('active');
+  state.animation.direction = btn.dataset.animDir;
+  scheduleRender();
+});
+
+// Animation radial direction
+document.getElementById('anim-dir-radial').addEventListener('click', e => {
+  const btn = e.target.closest('[data-radial-dir]');
+  if (!btn) return;
+  document.querySelectorAll('#anim-dir-radial .tab-btn').forEach(b => b.classList.remove('active'));
+  btn.classList.add('active');
+  state.animation.radialDir = btn.dataset.radialDir;
+  scheduleRender();
+});
+
+// Speed
+document.getElementById('anim-speed').addEventListener('input', e => {
+  state.animation.speed = +e.target.value / 10;
+  document.getElementById('speed-val').textContent = state.animation.speed.toFixed(1) + '×';
+  scheduleRender();
+});
+
+// Amplitude
+document.getElementById('anim-amp').addEventListener('input', e => {
+  state.animation.amplitude = +e.target.value / 100;
+  document.getElementById('amp-val').textContent = e.target.value + '%';
+  scheduleRender();
+});
+
+// Wavelength
+document.getElementById('anim-wave').addEventListener('input', e => {
+  state.animation.wavelength = +e.target.value;
+  document.getElementById('wave-val').textContent = e.target.value;
+  scheduleRender();
+});
+
+// Easing
+document.getElementById('ease-tabs').addEventListener('click', e => {
+  const btn = e.target.closest('[data-ease]');
+  if (!btn) return;
+  document.querySelectorAll('#ease-tabs .tab-btn').forEach(b => b.classList.remove('active'));
+  btn.classList.add('active');
+  state.animation.easing = btn.dataset.ease;
+  scheduleRender();
+});
+
+// Play / Pause
+document.getElementById('btn-playpause').addEventListener('click', () => {
+  state.animation.playing = !state.animation.playing;
+  const btn = document.getElementById('btn-playpause');
+  if (state.animation.playing) {
+    btn.textContent = '⏸ Pause';
+    startAnimLoop();
+  } else {
+    pausedAt = animT0 ? (performance.now() - animT0) / 1000 : 0;
+    stopAnimLoop();
+    renderCanvasFrame(pausedAt);
+    btn.textContent = '▶ Play';
+  }
+});
+
+// Canvas size
+const canvasWEl = document.getElementById('canvas-w');
+const canvasHEl = document.getElementById('canvas-h');
+
+function applyCanvasSize() {
+  const w = parseInt(canvasWEl.value, 10), h = parseInt(canvasHEl.value, 10);
+  if (w >= 100 && w <= 4000 && h >= 100 && h <= 4000) {
+    state.width = w; state.height = h;
+    scheduleRender();
+  }
+}
+
+canvasWEl.addEventListener('change', applyCanvasSize);
+canvasHEl.addEventListener('change', applyCanvasSize);
+
+// ── Export ────────────────────────────────────────────────────────────────────
+
+function triggerDownload(blob, filename) {
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url; a.download = filename; a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+document.getElementById('btn-anim-svg').addEventListener('click', () => {
+  triggerDownload(
+    new Blob([generateAnimatedSVG()], { type: 'image/svg+xml;charset=utf-8' }),
+    `pattern-animated-${state.pattern}.svg`
+  );
+});
+
+document.getElementById('btn-svg').addEventListener('click', () => {
+  triggerDownload(
+    new Blob([generateExportSVG()], { type: 'image/svg+xml;charset=utf-8' }),
+    `pattern-${state.pattern}.svg`
+  );
+});
+
+document.getElementById('btn-png').addEventListener('click', () => {
+  const svgBlob = new Blob([generateExportSVG()], { type: 'image/svg+xml' });
+  const url = URL.createObjectURL(svgBlob);
+  const img = new Image();
+  img.onload = () => {
+    const canvas = document.createElement('canvas');
+    canvas.width = state.width; canvas.height = state.height;
+    const ctx = canvas.getContext('2d');
+    if (!state.bgNone) { ctx.fillStyle = state.bgColor; ctx.fillRect(0, 0, canvas.width, canvas.height); }
+    ctx.drawImage(img, 0, 0);
+    canvas.toBlob(pngBlob => { triggerDownload(pngBlob, `pattern-${state.pattern}.png`); URL.revokeObjectURL(url); });
+  };
+  img.src = url;
+});
+
+// ── Init ──────────────────────────────────────────────────────────────────────
+renderThumbs();
+renderStaticPreview();
+</script>
+</body>
+</html>
