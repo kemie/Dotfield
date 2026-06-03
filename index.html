@@ -316,10 +316,30 @@
           <svg class="pattern-thumb" id="thumb-circles" viewBox="0 0 44 30"></svg>
           Circles
         </button>
-        <button class="pattern-btn" data-pattern="sunflower" style="grid-column: 1 / -1; justify-self: center; width: calc(50% - 3px)">
+        <button class="pattern-btn" data-pattern="sunflower">
           <svg class="pattern-thumb" id="thumb-sunflower" viewBox="0 0 44 30"></svg>
           Sunflower
         </button>
+        <button class="pattern-btn" data-pattern="wave">
+          <svg class="pattern-thumb" id="thumb-wave" viewBox="0 0 44 30"></svg>
+          Wave
+        </button>
+      </div>
+      <div id="wave-controls" style="display:none">
+        <div class="slider-row">
+          <div class="slider-header">
+            <span class="control-label">Amplitude</span>
+            <span class="slider-val" id="wave-amp-val">0.8×</span>
+          </div>
+          <input type="range" id="wave-amp" min="0.1" max="1.5" step="0.1" value="0.8">
+        </div>
+        <div class="slider-row">
+          <div class="slider-header">
+            <span class="control-label">Wavelength</span>
+            <span class="slider-val" id="wave-len-val">15×</span>
+          </div>
+          <input type="range" id="wave-len" min="2" max="40" step="1" value="15">
+        </div>
       </div>
     </div>
 
@@ -520,6 +540,7 @@ const state = {
   spacing: 20,
   width: 800,
   height: 600,
+  wave: { amplitude: 0.8, length: 15 },  // amplitude and wavelength in units of spacing
   gradient: { enabled: false, direction: 'lr', radialDir: 'out' },
   random:   { enabled: false, mode: 'clusters', amount: 0.5, seed: Math.floor(Math.random() * 1e6) },
   animation: {
@@ -734,7 +755,18 @@ function spokePositions(w, h, s) {
   return pts;
 }
 
-const positionGenerators = { linear: linearPositions, diagonal: diagonalPositions, hex: hexPositions, circles: circlesPositions, sunflower: sunflowerPositions, spoke: spokePositions };
+function wavePositions(w, h, s) {
+  const A = state.wave.amplitude * s;
+  const lambda = state.wave.length * s;
+  const pts = [];
+  // Each row is a sine wave — y displaced by A·sin(2π·x/λ)
+  for (let baseY = s / 2 - A; baseY < h + A; baseY += s)
+    for (let x = s / 2; x < w; x += s)
+      pts.push([x, baseY + A * Math.sin(2 * Math.PI * x / lambda)]);
+  return pts;
+}
+
+const positionGenerators = { linear: linearPositions, diagonal: diagonalPositions, hex: hexPositions, circles: circlesPositions, sunflower: sunflowerPositions, wave: wavePositions, spoke: spokePositions };
 
 // ── Static SVG tile generators ────────────────────────────────────────────────
 
@@ -823,7 +855,16 @@ function svgSpoke({ width, height, dotSize, spacing, dotColor, bgColor, bgNone }
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}">${bg}${dots}\n</svg>`;
 }
 
-const tileGenerators = { linear: svgLinear, diagonal: svgDiagonal, hex: svgHex, circles: svgCircles, sunflower: svgSunflower, spoke: svgSpoke };
+function svgWave({ width, height, dotSize, spacing, dotColor, bgColor, bgNone }) {
+  const r = dotSize / 2;
+  const bg = bgNone ? '' : `\n  <rect width="${width}" height="${height}" fill="${bgColor}"/>`;
+  let dots = '';
+  for (const [x, y] of wavePositions(width, height, spacing))
+    dots += `\n  <circle cx="${x.toFixed(2)}" cy="${y.toFixed(2)}" r="${r}" fill="${dotColor}"/>`;
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}">${bg}${dots}\n</svg>`;
+}
+
+const tileGenerators = { linear: svgLinear, diagonal: svgDiagonal, hex: svgHex, circles: svgCircles, sunflower: svgSunflower, wave: svgWave, spoke: svgSpoke };
 
 // ── Static SVG generation ─────────────────────────────────────────────────────
 
@@ -1080,19 +1121,11 @@ function renderThumbs() {
   }
   document.getElementById('thumb-sunflower').innerHTML = makeDots(radPts);
 
-  const scx = W/2, scy = H/2, sR = Math.min(W, H) * 0.45, sk = 0.5;
-  const spokePts = [];
-  for (let row = S/2; row < H; row += S) {
-    for (let col = S/2; col < W; col += S) {
-      const dx = col - scx, dy = row - scy;
-      const r = Math.hypot(dx, dy);
-      if (r < 0.001) { spokePts.push([scx, scy]); continue; }
-      const theta = Math.atan2(dy, dx);
-      const tp = theta + sk * Math.exp(-r / sR) * Math.sin(4 * theta);
-      spokePts.push([scx + r * Math.cos(tp), scy + r * Math.sin(tp)]);
-    }
-  }
-  document.getElementById('thumb-spoke').innerHTML = makeDots(spokePts);
+  const wA = S * 0.7, wL = W, wavePts = [];
+  for (let baseY = S/2; baseY < H; baseY += S)
+    for (let x = S/2; x < W; x += S)
+      wavePts.push([x, baseY + wA * Math.sin(2 * Math.PI * x / wL)]);
+  document.getElementById('thumb-wave').innerHTML = makeDots(wavePts);
 }
 
 // ── Controls ──────────────────────────────────────────────────────────────────
@@ -1104,6 +1137,19 @@ document.getElementById('pattern-grid').addEventListener('click', e => {
   document.querySelectorAll('.pattern-btn').forEach(b => b.classList.remove('active'));
   btn.classList.add('active');
   state.pattern = btn.dataset.pattern;
+  document.getElementById('wave-controls').style.display = state.pattern === 'wave' ? '' : 'none';
+  scheduleRender();
+});
+
+// Wave controls
+document.getElementById('wave-amp').addEventListener('input', e => {
+  state.wave.amplitude = +e.target.value;
+  document.getElementById('wave-amp-val').textContent = e.target.value + '×';
+  scheduleRender();
+});
+document.getElementById('wave-len').addEventListener('input', e => {
+  state.wave.length = +e.target.value;
+  document.getElementById('wave-len-val').textContent = e.target.value + '×';
   scheduleRender();
 });
 

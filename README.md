@@ -11,7 +11,8 @@ A browser-based dot pattern generator. Create halftone-style patterns with gradi
 ## Features
 
 **Patterns**
-- Linear, Diagonal, Hex, Circles (concentric rings), and Sunflower (phyllotaxis / golden angle)
+- Linear, Diagonal, Hex, Circles (concentric rings), Sunflower (phyllotaxis / golden angle), and Wave
+- Wave pattern has Amplitude and Wavelength controls (both in multiples of spacing)
 
 **Appearance**
 - Dot color and background color (with transparent option)
@@ -59,6 +60,7 @@ No build step, no dependencies.
 ## Changelog
 
 **Current**
+- Wave pattern — each row follows a sine curve; Amplitude and Wavelength controls
 - Sunflower pattern (phyllotaxis / golden angle arrangement)
 - Radial gradient mode (outward / inward)
 - Renamed old Radial pattern to Circles (concentric rings)
