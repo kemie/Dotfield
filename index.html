@@ -141,8 +141,8 @@
     .toggle-input:checked + .toggle-track { background: var(--accent); }
     .toggle-input:checked + .toggle-track::after { transform: translateX(12px); }
 
-    .section-body { display: flex; flex-direction: column; gap: 10px; transition: opacity 0.15s; }
-    .section-body.off { opacity: 0.35; pointer-events: none; }
+    .section-body { display: flex; flex-direction: column; gap: 10px; }
+    .section-body.off { display: none; }
 
     /* Pattern buttons */
     .pattern-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
@@ -312,9 +312,13 @@
           <svg class="pattern-thumb" id="thumb-hex" viewBox="0 0 44 30"></svg>
           Hex
         </button>
-        <button class="pattern-btn" data-pattern="radial">
-          <svg class="pattern-thumb" id="thumb-radial" viewBox="0 0 44 30"></svg>
-          Radial
+        <button class="pattern-btn" data-pattern="circles">
+          <svg class="pattern-thumb" id="thumb-circles" viewBox="0 0 44 30"></svg>
+          Circles
+        </button>
+        <button class="pattern-btn" data-pattern="sunflower" style="grid-column: 1 / -1; justify-self: center; width: calc(50% - 3px)">
+          <svg class="pattern-thumb" id="thumb-sunflower" viewBox="0 0 44 30"></svg>
+          Sunflower
         </button>
       </div>
     </div>
@@ -347,6 +351,14 @@
         </div>
         <input type="range" id="dot-spacing" min="6" max="80" value="20">
       </div>
+      <div class="color-row">
+        <span class="control-label">Size</span>
+        <div class="size-row">
+          <input class="size-input" type="number" id="canvas-w" value="800" min="100" max="4000">
+          <span class="size-sep">×</span>
+          <input class="size-input" type="number" id="canvas-h" value="600" min="100" max="4000">
+        </div>
+      </div>
     </div>
 
     <!-- Gradient -->
@@ -364,11 +376,17 @@
           <button class="dir-btn" data-dir="bt">↑</button>
           <button class="dir-btn" data-dir="bltr">↗</button>
           <button class="dir-btn" data-dir="rl">←</button>
-          <button class="dir-btn dir-center" disabled></button>
+          <button class="dir-btn" data-dir="radial" style="font-size:12px">⊙</button>
           <button class="dir-btn active" data-dir="lr">→</button>
           <button class="dir-btn" data-dir="trbl">↙</button>
           <button class="dir-btn" data-dir="tb">↓</button>
           <button class="dir-btn" data-dir="tlbr">↘</button>
+        </div>
+        <div id="grad-radial-dir" style="display:none">
+          <div class="mode-tabs">
+            <button class="tab-btn active" data-grad-radial="out">Outward</button>
+            <button class="tab-btn" data-grad-radial="in">Inward</button>
+          </div>
         </div>
       </div>
     </div>
@@ -475,16 +493,6 @@
       </div>
     </div>
 
-    <!-- Canvas -->
-    <div class="section">
-      <div class="section-label">Canvas</div>
-      <div class="size-row">
-        <input class="size-input" type="number" id="canvas-w" value="800" min="100" max="4000">
-        <span class="size-sep">×</span>
-        <input class="size-input" type="number" id="canvas-h" value="600" min="100" max="4000">
-      </div>
-    </div>
-
     <!-- Export -->
     <div class="section">
       <div class="section-label">Export</div>
@@ -512,7 +520,7 @@ const state = {
   spacing: 20,
   width: 800,
   height: 600,
-  gradient: { enabled: false, direction: 'lr' },
+  gradient: { enabled: false, direction: 'lr', radialDir: 'out' },
   random:   { enabled: false, mode: 'clusters', amount: 0.5, seed: Math.floor(Math.random() * 1e6) },
   animation: {
     enabled:    false,
@@ -558,15 +566,22 @@ function computeRadius(x, y) {
   let size = dotSize;
   if (gradient.enabled) {
     let t;
+    const cx = width / 2, cy = height / 2;
     switch (gradient.direction) {
-      case 'lr':   t = x / width; break;
-      case 'rl':   t = 1 - x / width; break;
-      case 'tb':   t = y / height; break;
-      case 'bt':   t = 1 - y / height; break;
-      case 'tlbr': t = (x / width + y / height) / 2; break;
-      case 'brtl': t = 1 - (x / width + y / height) / 2; break;
-      case 'trbl': t = ((width - x) / width + y / height) / 2; break;
-      case 'bltr': t = (x / width + (height - y) / height) / 2; break;
+      case 'lr':     t = x / width; break;
+      case 'rl':     t = 1 - x / width; break;
+      case 'tb':     t = y / height; break;
+      case 'bt':     t = 1 - y / height; break;
+      case 'tlbr':   t = (x / width + y / height) / 2; break;
+      case 'brtl':   t = 1 - (x / width + y / height) / 2; break;
+      case 'trbl':   t = ((width - x) / width + y / height) / 2; break;
+      case 'bltr':   t = (x / width + (height - y) / height) / 2; break;
+      case 'radial': {
+        const maxDist = Math.hypot(Math.max(cx, width - cx), Math.max(cy, height - cy));
+        const dist = Math.hypot(x - cx, y - cy) / maxDist;
+        t = gradient.radialDir === 'out' ? dist : 1 - dist;
+        break;
+      }
     }
     size = dotSize * (1 - t);
   }
@@ -663,7 +678,7 @@ function hexPositions(w, h, s) {
   return pts;
 }
 
-function radialPositions(w, h, s) {
+function circlesPositions(w, h, s) {
   const cx = w / 2, cy = h / 2;
   const maxR = Math.hypot(Math.max(cx, w - cx), Math.max(cy, h - cy));
   const pts = [[cx, cy]];
@@ -680,7 +695,46 @@ function radialPositions(w, h, s) {
   return pts;
 }
 
-const positionGenerators = { linear: linearPositions, diagonal: diagonalPositions, hex: hexPositions, radial: radialPositions };
+function sunflowerPositions(w, h, s) {
+  // Phyllotaxis (golden angle) — uniform density, emergent arc alignments
+  const cx = w / 2, cy = h / 2;
+  const maxR = Math.hypot(Math.max(cx, w - cx), Math.max(cy, h - cy));
+  const goldenAngle = Math.PI * (3 - Math.sqrt(5)); // ≈ 137.508°
+  const c = s / Math.sqrt(Math.PI);                 // scale: ~s spacing between neighbours
+  const maxN = Math.ceil(maxR * maxR / (c * c)) + 1;
+  const pts = [];
+  for (let n = 0; n < maxN; n++) {
+    const r = c * Math.sqrt(n);
+    const theta = n * goldenAngle;
+    const x = cx + r * Math.cos(theta);
+    const y = cy + r * Math.sin(theta);
+    if (x + s >= 0 && x - s <= w && y + s >= 0 && y - s <= h)
+      pts.push([x, y]);
+  }
+  return pts;
+}
+
+function spokePositions(w, h, s) {
+  // Warped Cartesian grid: regular grid with a 4-fold angular distortion.
+  // θ' = θ + k·e^(−r/R)·sin(4θ) — strongest at centre, fades outward.
+  const cx = w / 2, cy = h / 2;
+  const R = Math.min(w, h) * 0.45; // decay radius
+  const k = 0.5;                    // distortion strength
+  const pts = [];
+  for (let row = s / 2; row < h; row += s) {
+    for (let col = s / 2; col < w; col += s) {
+      const dx = col - cx, dy = row - cy;
+      const r = Math.hypot(dx, dy);
+      if (r < 0.001) { pts.push([cx, cy]); continue; }
+      const theta = Math.atan2(dy, dx);
+      const thetaPrime = theta + k * Math.exp(-r / R) * Math.sin(4 * theta);
+      pts.push([cx + r * Math.cos(thetaPrime), cy + r * Math.sin(thetaPrime)]);
+    }
+  }
+  return pts;
+}
+
+const positionGenerators = { linear: linearPositions, diagonal: diagonalPositions, hex: hexPositions, circles: circlesPositions, sunflower: sunflowerPositions, spoke: spokePositions };
 
 // ── Static SVG tile generators ────────────────────────────────────────────────
 
@@ -733,7 +787,7 @@ function svgHex({ width, height, dotSize, spacing, dotColor, bgColor, bgNone }) 
 </svg>`;
 }
 
-function svgRadial({ width, height, dotSize, spacing, dotColor, bgColor, bgNone }) {
+function svgCircles({ width, height, dotSize, spacing, dotColor, bgColor, bgNone }) {
   const r = dotSize / 2, cx = width / 2, cy = height / 2;
   const maxR = Math.hypot(Math.max(cx, width-cx), Math.max(cy, height-cy));
   const bg = bgNone ? '' : `\n  <rect width="${width}" height="${height}" fill="${bgColor}"/>`;
@@ -751,7 +805,25 @@ function svgRadial({ width, height, dotSize, spacing, dotColor, bgColor, bgNone 
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}">${bg}\n${dots}\n</svg>`;
 }
 
-const tileGenerators = { linear: svgLinear, diagonal: svgDiagonal, hex: svgHex, radial: svgRadial };
+function svgSunflower({ width, height, dotSize, spacing, dotColor, bgColor, bgNone }) {
+  const r = dotSize / 2;
+  const bg = bgNone ? '' : `\n  <rect width="${width}" height="${height}" fill="${bgColor}"/>`;
+  let dots = '';
+  for (const [x, y] of sunflowerPositions(width, height, spacing))
+    dots += `\n  <circle cx="${x.toFixed(2)}" cy="${y.toFixed(2)}" r="${r}" fill="${dotColor}"/>`;
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}">${bg}${dots}\n</svg>`;
+}
+
+function svgSpoke({ width, height, dotSize, spacing, dotColor, bgColor, bgNone }) {
+  const r = dotSize / 2;
+  const bg = bgNone ? '' : `\n  <rect width="${width}" height="${height}" fill="${bgColor}"/>`;
+  let dots = '';
+  for (const [x, y] of spokePositions(width, height, spacing))
+    dots += `\n  <circle cx="${x.toFixed(2)}" cy="${y.toFixed(2)}" r="${r}" fill="${dotColor}"/>`;
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}">${bg}${dots}\n</svg>`;
+}
+
+const tileGenerators = { linear: svgLinear, diagonal: svgDiagonal, hex: svgHex, circles: svgCircles, sunflower: svgSunflower, spoke: svgSpoke };
 
 // ── Static SVG generation ─────────────────────────────────────────────────────
 
@@ -986,15 +1058,41 @@ function renderThumbs() {
   }
   document.getElementById('thumb-hex').innerHTML = makeDots(hexPts);
 
-  const rcx = W/2, rcy = H/2, radPts = [[rcx, rcy]];
+  const rcx = W/2, rcy = H/2, circlePts = [[rcx, rcy]];
   for (let ring = 1; ring <= 4; ring++) {
     const rr = ring * S, count = Math.max(4, Math.round((2*Math.PI*rr)/S));
     for (let i = 0; i < count; i++) {
       const a = (2*Math.PI*i)/count;
-      radPts.push([rcx + rr*Math.cos(a), rcy + rr*Math.sin(a)]);
+      circlePts.push([rcx + rr*Math.cos(a), rcy + rr*Math.sin(a)]);
     }
   }
-  document.getElementById('thumb-radial').innerHTML = makeDots(radPts);
+  document.getElementById('thumb-circles').innerHTML = makeDots(circlePts);
+
+  const goldenAngle = Math.PI * (3 - Math.sqrt(5));
+  const pc = S / Math.sqrt(Math.PI);
+  const pMaxR = Math.hypot(W/2, H/2);
+  const pMaxN = Math.ceil(pMaxR * pMaxR / (pc * pc)) + 1;
+  const radPts = [];
+  for (let n = 0; n < pMaxN; n++) {
+    const r = pc * Math.sqrt(n);
+    const theta = n * goldenAngle;
+    radPts.push([W/2 + r * Math.cos(theta), H/2 + r * Math.sin(theta)]);
+  }
+  document.getElementById('thumb-sunflower').innerHTML = makeDots(radPts);
+
+  const scx = W/2, scy = H/2, sR = Math.min(W, H) * 0.45, sk = 0.5;
+  const spokePts = [];
+  for (let row = S/2; row < H; row += S) {
+    for (let col = S/2; col < W; col += S) {
+      const dx = col - scx, dy = row - scy;
+      const r = Math.hypot(dx, dy);
+      if (r < 0.001) { spokePts.push([scx, scy]); continue; }
+      const theta = Math.atan2(dy, dx);
+      const tp = theta + sk * Math.exp(-r / sR) * Math.sin(4 * theta);
+      spokePts.push([scx + r * Math.cos(tp), scy + r * Math.sin(tp)]);
+    }
+  }
+  document.getElementById('thumb-spoke').innerHTML = makeDots(spokePts);
 }
 
 // ── Controls ──────────────────────────────────────────────────────────────────
@@ -1050,11 +1148,21 @@ gradEnabledEl.addEventListener('change', () => {
 
 document.getElementById('grad-body').addEventListener('click', e => {
   const btn = e.target.closest('[data-dir]');
-  if (!btn) return;
-  document.querySelectorAll('#grad-body .dir-btn').forEach(b => b.classList.remove('active'));
-  btn.classList.add('active');
-  state.gradient.direction = btn.dataset.dir;
-  scheduleRender();
+  if (btn) {
+    document.querySelectorAll('#grad-body .dir-btn').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    state.gradient.direction = btn.dataset.dir;
+    document.getElementById('grad-radial-dir').style.display = state.gradient.direction === 'radial' ? '' : 'none';
+    scheduleRender();
+    return;
+  }
+  const radBtn = e.target.closest('[data-grad-radial]');
+  if (radBtn) {
+    document.querySelectorAll('#grad-radial-dir .tab-btn').forEach(b => b.classList.remove('active'));
+    radBtn.classList.add('active');
+    state.gradient.radialDir = radBtn.dataset.gradRadial;
+    scheduleRender();
+  }
 });
 
 // Randomize

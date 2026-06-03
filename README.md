@@ -11,18 +11,19 @@ A browser-based dot pattern generator. Create halftone-style patterns with gradi
 ## Features
 
 **Patterns**
-- Linear, Diagonal, Hex, and Radial grid arrangements
+- Linear, Diagonal, Hex, Circles (concentric rings), and Sunflower (phyllotaxis / golden angle)
 
 **Appearance**
 - Dot color and background color (with transparent option)
-- Dot size and spacing controls
+- Dot size, spacing, and canvas size controls
 
 **Gradient**
-- Fades dot size from full to zero across the canvas
-- 8 directions via compass rose: cardinal (←→↑↓) and diagonal (↖↗↙↘)
+- Fades dot size across the canvas
+- 8 directional modes: cardinal (←→↑↓) and diagonal (↖↗↙↘)
+- Radial mode — fades outward from center or inward from edges
 
 **Randomize**
-- Clusters mode — value noise creates smooth zones of larger and smaller dots (organic, not per-dot)
+- Clusters mode — value noise creates smooth zones of size variation (organic, not per-dot)
 - Per dot mode — each dot gets an independent random size
 - Amount slider + Reshuffle button
 
@@ -49,9 +50,38 @@ No build step, no dependencies.
 
 | Format | Notes |
 |---|---|
-| SVG | Individual circles — works in Figma, Illustrator, and browsers |
+| SVG | Flat individual circles — works in Figma, Illustrator, and browsers |
 | PNG | Rasterized at canvas size |
 | Animated SVG | SMIL-based, one `<animate>` per dot with phase offset |
+
+---
+
+## Changelog
+
+**Current**
+- Sunflower pattern (phyllotaxis / golden angle arrangement)
+- Radial gradient mode (outward / inward)
+- Renamed old Radial pattern to Circles (concentric rings)
+- Gradient, Randomize, and Animation controls now hidden when toggled off
+- Canvas size moved into Appearance section
+- SVG export always uses flat individual circles (Figma-compatible)
+
+**v3** — Animation
+- Linear, Radial, and Random animation types
+- Speed, Amplitude, Wavelength, and Easing controls
+- Animated SVG export (SMIL)
+- 8-direction compass rose for gradient and animation (diagonal directions added)
+
+**v2** — Gradient & Randomize
+- Directional gradient with 4 cardinal directions
+- Clusters and Per dot randomization modes
+
+**v1** — Initial release
+- 4 pattern types: Linear, Diagonal, Hex, Radial
+- Dot color, background color, dot size, spacing, canvas size
+- SVG and PNG export
+
+---
 
 ## License
 
