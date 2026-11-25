@@ -23,6 +23,7 @@ A browser-based dot pattern generator. Create halftone-style patterns with gradi
 - 8 directional modes: cardinal (←→↑↓) and diagonal (↖↗↙↘)
 - Radial mode — fades outward from center or inward from edges
 - Fade range — set where the fade starts and stops
+- Min dot size — the size dots fade down to (0 fades them out completely)
 
 **Randomize**
 - Clusters mode — value noise creates smooth zones of size variation (organic, not per-dot)
@@ -62,6 +63,7 @@ No build step, no dependencies.
 
 **Current**
 - Gradient fade range — start and stop percentages on a two-handle slider
+- Gradient minimum dot size
 - Wave pattern — each row follows a sine curve; Amplitude and Wavelength controls
 - Sunflower pattern (phyllotaxis / golden angle arrangement)
 - Radial gradient mode (outward / inward)
